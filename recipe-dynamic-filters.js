@@ -19,6 +19,9 @@
     if (normalized === "postre") return "Postre";
     return type;
   };
+  const noveltyValues = (recipe) => textValues(recipe.novedad ?? recipe.Novedad);
+  const normalizeText = (value) => String(value ?? "")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es").trim();
   const fillSelect = (select, values, placeholder) => {
     if (!select) return;
     select.replaceChildren(new Option(placeholder, ""));
@@ -51,6 +54,7 @@
   const regions = uniqueSorted(recipes.flatMap((recipe) => textValues(recipe.region)));
   const durations = uniqueSorted(recipes.flatMap((recipe) => textValues(recipe.duracion || recipe.tiempoMinutos || recipe.minutes)));
   const tags = uniqueSorted(recipes.flatMap((recipe) => textValues(recipe.etiquetas)));
+  const novelties = uniqueSorted(recipes.flatMap(noveltyValues));
 
   fillSelect(filterForm.querySelector("#recipe-type"), types, "Todos los tipos");
   fillSelect(filterForm.querySelector("#recipe-time"), durations, "Cualquier duración");
@@ -59,6 +63,38 @@
   fillCheckboxes(filterForm.querySelector("#recipe-tag-options"), "recipe-tag", tags, "recipe-tag", "recipe-option");
   const noTags = filterForm.querySelector("#recipe-no-tags");
   if (noTags) noTags.hidden = tags.length > 0;
+
+  // Las opciones proceden de los valores reales guardados en Firestore.
+  let noveltySelect = filterForm.querySelector("#recipe-novelty");
+  if (!noveltySelect) {
+    const noveltyLabel = document.createElement("label");
+    noveltyLabel.className = "recipe-field";
+    noveltyLabel.htmlFor = "recipe-novelty";
+    noveltyLabel.append("Novedad");
+    noveltySelect = document.createElement("select");
+    noveltySelect.id = "recipe-novelty";
+    noveltySelect.name = "recipe-novelty";
+    noveltyLabel.append(noveltySelect);
+    const timeLabel = filterForm.querySelector('label[for="recipe-time"]');
+    if (timeLabel) timeLabel.before(noveltyLabel);
+    else filterForm.prepend(noveltyLabel);
+  }
+  fillSelect(noveltySelect, novelties, "Todas las novedades");
+
+  // El buscador filtra de forma síncrona sobre RECETAS; acotamos temporalmente
+  // el catálogo para aplicar la selección de novedad sin duplicar la búsqueda.
+  searchForm.addEventListener("submit", () => {
+    const selectedNovelty = noveltySelect.value;
+    if (!selectedNovelty) return;
+
+    const originalRecipes = [...recipes];
+    const normalizedNovelty = normalizeText(selectedNovelty);
+    const matchingRecipes = originalRecipes.filter((recipe) =>
+      noveltyValues(recipe).some((value) => normalizeText(value) === normalizedNovelty)
+    );
+    recipes.splice(0, recipes.length, ...matchingRecipes);
+    window.setTimeout(() => recipes.splice(0, recipes.length, ...originalRecipes), 0);
+  }, true);
 
   // app.js aún compara duraciones con sus antiguas opciones codificadas. Para
   // mantener su búsqueda y paginación, adaptamos temporalmente los datos durante
