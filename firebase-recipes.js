@@ -31,6 +31,7 @@ async function start() {
   await import("./recipe-card-cleanup.js");
   await import("./recipe-metadata.js");
   await import("./recipe-admin.js");
+  await import("./recipe-dynamic-filters.js");
 }
 
 start().catch((error) => {
