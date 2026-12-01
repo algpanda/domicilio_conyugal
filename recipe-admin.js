@@ -23,18 +23,22 @@ function addStyles() {
   style.textContent = `
     .recipe-admin { margin-top: 18px; }
     .recipe-admin-toggle { display: flex; width: 100%; align-items: center; justify-content: space-between; text-align: left; }
-    .recipe-admin-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; margin-top: 14px; }
     .recipe-admin-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 18px; }
     .recipe-admin-field { display: grid; gap: 6px; color: #536354; font-size: 12px; font-weight: 600; }
     .recipe-admin-field.full { grid-column: 1 / -1; }
-    .recipe-admin-field input, .recipe-admin-field textarea, .recipe-admin-field select, .recipe-admin-controls select { width: 100%; min-height: 42px; padding: 10px 12px; color: #263d32; border: 1px solid #dedfd5; border-radius: 9px; background: #fffefa; font: inherit; font-weight: 400; }
+    .recipe-admin-field input, .recipe-admin-field textarea, .recipe-admin-field select { width: 100%; min-height: 42px; padding: 10px 12px; color: #263d32; border: 1px solid #dedfd5; border-radius: 9px; background: #fffefa; font: inherit; font-weight: 400; }
     .recipe-admin-field textarea { min-height: 92px; resize: vertical; }
-    .recipe-admin-field input:focus, .recipe-admin-field textarea:focus, .recipe-admin-field select:focus, .recipe-admin-controls select:focus { outline: 2px solid #7d9a7e; outline-offset: 1px; }
+    .recipe-admin-field input:focus, .recipe-admin-field textarea:focus, .recipe-admin-field select:focus { outline: 2px solid #7d9a7e; outline-offset: 1px; }
     .recipe-admin-help, .recipe-admin-status { grid-column: 1 / -1; margin: 0; color: #7b827a; font-size: 12px; line-height: 1.6; }
     .recipe-admin-status[data-state="error"] { color: #b44545; }
     .recipe-admin-status[data-state="success"] { color: #426a49; }
-    .recipe-admin-edit-form[hidden], .recipe-admin-form[hidden] { display: none; }
-    @media (max-width: 600px) { .recipe-admin-form { grid-template-columns: 1fr; } .recipe-admin-field.full, .recipe-admin-help, .recipe-admin-status { grid-column: 1; } .recipe-admin-controls { grid-template-columns: 1fr; } }
+    .recipe-admin-form[hidden] { display: none; }
+    .recipe-edit-dialog { width: min(760px, calc(100% - 28px)); max-width: none; max-height: 90vh; overflow-y: auto; padding: 24px; border: 1px solid #eeece4; border-radius: 16px; background: #fffefa; color: #263d32; }
+    .recipe-edit-dialog::backdrop { background: #1d2c24cc; backdrop-filter: blur(3px); }
+    .recipe-edit-dialog-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+    .recipe-edit-dialog-header h2 { margin: 0; color: #344c3b; font-size: 20px; }
+    .recipe-edit-close { border: 0; background: transparent; color: #536354; font-size: 26px; cursor: pointer; }
+    @media (max-width: 600px) { .recipe-admin-form { grid-template-columns: 1fr; } .recipe-admin-field.full, .recipe-admin-help, .recipe-admin-status { grid-column: 1; } .recipe-edit-dialog { padding: 18px; } }
   `;
   document.head.append(style);
 }
@@ -76,7 +80,7 @@ function createField([name, label, type, required = false]) {
 function createRecipeForm({ mode, onSubmit }) {
   const form = document.createElement("form");
   form.className = "recipe-admin-form";
-  form.hidden = true;
+  form.hidden = mode === "edit";
   fields.forEach((field) => form.append(createField(field)));
 
   const help = document.createElement("p");
@@ -119,8 +123,9 @@ function readRecipe(form) {
 function setFormValues(form, recipe) {
   fields.forEach(([name, , type]) => {
     const input = form.elements.namedItem(name);
-    let value = recipe[name];
-    if (name === "tiempoMinutos") value = recipe.tiempoMinutos || recipe.duracion || "";
+    const value = name === "tiempoMinutos"
+      ? recipe.tiempoMinutos || recipe.duracion || ""
+      : recipe[name];
     if (type === "list") input.value = Array.isArray(value) ? value.join("\n") : value ? String(value) : "";
     else input.value = value === null || value === undefined ? "" : String(value);
   });
@@ -131,10 +136,79 @@ function setStatus(status, state, message) {
   status.textContent = message;
 }
 
+function setupRecipeEditor() {
+  const dialog = document.createElement("dialog");
+  dialog.id = "recipe-edit-dialog";
+  dialog.className = "recipe-edit-dialog";
+  dialog.setAttribute("aria-labelledby", "recipe-edit-title");
+
+  const header = document.createElement("div");
+  header.className = "recipe-edit-dialog-header";
+  const title = document.createElement("h2");
+  title.id = "recipe-edit-title";
+  title.textContent = "Editar receta";
+  const close = document.createElement("button");
+  close.className = "recipe-edit-close";
+  close.type = "button";
+  close.setAttribute("aria-label", "Cerrar edición");
+  close.textContent = "×";
+  close.addEventListener("click", () => dialog.close());
+  header.append(title, close);
+
+  let activeRecipe = null;
+  const form = createRecipeForm({
+    mode: "edit",
+    onSubmit: async ({ form, status, submit }) => {
+      if (!activeRecipe?.id) {
+        setStatus(status, "error", "No se encontró el identificador de esta receta en Firestore.");
+        return;
+      }
+      submit.disabled = true;
+      setStatus(status, "", "Guardando cambios…");
+      const updates = readRecipe(form);
+      try {
+        await updateDoc(doc(window.FIREBASE_DB, "recetas", activeRecipe.id), updates);
+        Object.assign(activeRecipe, updates);
+        setStatus(status, "success", `Cambios de «${updates.name}» guardados. Actualizando el recetario…`);
+        window.setTimeout(() => window.location.reload(), 700);
+      } catch (error) {
+        console.error("No se pudieron actualizar los cambios de la receta:", error);
+        setStatus(status, "error", "No se pudieron guardar los cambios. Comprueba la conexión y las reglas de actualización de Firestore.");
+      } finally {
+        submit.disabled = false;
+      }
+    }
+  });
+
+  dialog.append(header, form);
+  document.body.append(dialog);
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+
+  document.addEventListener("recipe:edit", (event) => {
+    const recipe = (window.RECETAS || []).find((item) => item.id === event.detail?.recipeId);
+    if (!recipe) return;
+    activeRecipe = recipe;
+    setFormValues(form, recipe);
+    const status = form.querySelector(".recipe-admin-status");
+    setStatus(status, "", `Editando «${recipe.name}». Los cambios se guardarán en Firestore.`);
+
+    const detailsDialog = document.querySelector("#recipe-details-dialog");
+    if (detailsDialog?.open) detailsDialog.close();
+    window.requestAnimationFrame(() => {
+      if (!dialog.open) dialog.showModal();
+      form.querySelector("input")?.focus();
+    });
+  });
+}
+
 function setupRecipeAdmin() {
   const dashboard = document.querySelector("#inicio");
   if (!dashboard || !window.FIREBASE_DB) return;
+
   addStyles();
+  setupRecipeEditor();
 
   const section = document.createElement("section");
   section.className = "recipe-admin panel";
@@ -145,20 +219,14 @@ function setupRecipeAdmin() {
   const titleGroup = document.createElement("div");
   const eyebrow = document.createElement("p");
   eyebrow.className = "eyebrow";
-  eyebrow.textContent = "GESTIONA TU RECETARIO";
+  eyebrow.textContent = "AMPLÍA TU RECETARIO";
   const title = document.createElement("h2");
   title.id = "recipe-admin-title";
-  title.textContent = "Añadir o editar recetas";
+  title.textContent = "Añadir una receta";
   titleGroup.append(eyebrow, title);
   heading.append(titleGroup);
 
-  const addToggle = document.createElement("button");
-  addToggle.className = "button button-primary recipe-admin-toggle";
-  addToggle.type = "button";
-  addToggle.setAttribute("aria-expanded", "false");
-  addToggle.textContent = "Añadir una receta ＋";
-
-  const addForm = createRecipeForm({
+  const form = createRecipeForm({
     mode: "add",
     onSubmit: async ({ form, status, submit }) => {
       submit.disabled = true;
@@ -177,102 +245,20 @@ function setupRecipeAdmin() {
       }
     }
   });
-  addToggle.addEventListener("click", () => {
-    addForm.hidden = !addForm.hidden;
-    addToggle.setAttribute("aria-expanded", String(!addForm.hidden));
-    addToggle.textContent = addForm.hidden ? "Añadir una receta ＋" : "Cerrar formulario de alta −";
-    if (!addForm.hidden) addForm.querySelector("input")?.focus();
+
+  const toggle = document.createElement("button");
+  toggle.className = "button button-primary recipe-admin-toggle";
+  toggle.type = "button";
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.textContent = "Abrir formulario  ＋";
+  toggle.addEventListener("click", () => {
+    form.hidden = !form.hidden;
+    toggle.setAttribute("aria-expanded", String(!form.hidden));
+    toggle.textContent = form.hidden ? "Abrir formulario  ＋" : "Cerrar formulario  −";
+    if (!form.hidden) form.querySelector("input")?.focus();
   });
 
-  const editToggle = document.createElement("button");
-  editToggle.className = "button button-primary recipe-admin-toggle";
-  editToggle.type = "button";
-  editToggle.setAttribute("aria-expanded", "false");
-  editToggle.textContent = "Editar una receta ✎";
-
-  const editPanel = document.createElement("div");
-  editPanel.hidden = true;
-  const controls = document.createElement("div");
-  controls.className = "recipe-admin-controls";
-  const recipeSelect = document.createElement("select");
-  recipeSelect.setAttribute("aria-label", "Selecciona una receta para editar");
-  const selectPlaceholder = document.createElement("option");
-  selectPlaceholder.value = "";
-  selectPlaceholder.textContent = "Selecciona una receta…";
-  recipeSelect.append(selectPlaceholder);
-  const loadButton = document.createElement("button");
-  loadButton.className = "button";
-  loadButton.type = "button";
-  loadButton.textContent = "Cargar receta";
-  controls.append(recipeSelect, loadButton);
-
-  const editForm = createRecipeForm({
-    mode: "edit",
-    onSubmit: async ({ form, status, submit }) => {
-      const recipe = (window.RECETAS || []).find((item) => item.id === recipeSelect.value);
-      if (!recipe?.id) {
-        setStatus(status, "error", "Selecciona una receta válida antes de guardar.");
-        return;
-      }
-      submit.disabled = true;
-      setStatus(status, "", "Guardando cambios…");
-      const updates = readRecipe(form);
-      try {
-        await updateDoc(doc(window.FIREBASE_DB, "recetas", recipe.id), updates);
-        Object.assign(recipe, updates);
-        setStatus(status, "success", `Cambios de «${updates.name}» guardados. Actualizando el recetario…`);
-        window.setTimeout(() => window.location.reload(), 700);
-      } catch (error) {
-        console.error("No se pudieron actualizar los cambios de la receta:", error);
-        setStatus(status, "error", "No se pudieron guardar los cambios. Comprueba la conexión y las reglas de actualización de Firestore.");
-      } finally {
-        submit.disabled = false;
-      }
-    }
-  });
-
-  function refreshRecipeOptions() {
-    const selectedId = recipeSelect.value;
-    recipeSelect.replaceChildren(selectPlaceholder);
-    (window.RECETAS || []).forEach((recipe) => {
-      if (!recipe.id) return;
-      const option = document.createElement("option");
-      option.value = recipe.id;
-      option.textContent = recipe.name || "Receta sin nombre";
-      recipeSelect.append(option);
-    });
-    if ([...recipeSelect.options].some((option) => option.value === selectedId)) recipeSelect.value = selectedId;
-  }
-
-  loadButton.addEventListener("click", () => {
-    const recipe = (window.RECETAS || []).find((item) => item.id === recipeSelect.value);
-    if (!recipe) {
-      recipeSelect.focus();
-      return;
-    }
-    setFormValues(editForm, recipe);
-    editForm.hidden = false;
-    const status = editForm.querySelector(".recipe-admin-status");
-    setStatus(status, "", `Editando «${recipe.name}». Los cambios se guardarán en Firestore.`);
-    editForm.querySelector("input")?.focus();
-  });
-
-  recipeSelect.addEventListener("change", () => {
-    editForm.hidden = true;
-    editForm.reset();
-  });
-  editToggle.addEventListener("click", () => {
-    editPanel.hidden = !editPanel.hidden;
-    editToggle.setAttribute("aria-expanded", String(!editPanel.hidden));
-    editToggle.textContent = editPanel.hidden ? "Editar una receta ✎" : "Cerrar edición −";
-    if (!editPanel.hidden) {
-      refreshRecipeOptions();
-      recipeSelect.focus();
-    }
-  });
-
-  editPanel.append(controls, editForm);
-  section.append(heading, addToggle, addForm, editToggle, editPanel);
+  section.append(heading, toggle, form);
   dashboard.insertBefore(section, dashboard.querySelector(".footer-note"));
 }
 
