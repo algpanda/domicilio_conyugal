@@ -44,7 +44,9 @@
 
       // El tipo ya aparece como burbuja, así que dejamos aquí únicamente el número de ingredientes.
       const details = card.querySelector(".recipe-details");
-      if (details) details.textContent = `${(recipe.ingredients || []).length} ingredientes`;
+      const ingredientCount = `${(recipe.ingredients || []).length} ingredientes`;
+      // Evita recrear el nodo de texto y disparar continuamente el MutationObserver.
+      if (details && details.textContent !== ingredientCount) details.textContent = ingredientCount;
 
       // Las etiquetas ya están en el conjunto de metadatos; quita la fila antigua para evitar duplicados.
       card.querySelectorAll(".recipe-card-tags").forEach((tags) => tags.remove());
