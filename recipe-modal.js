@@ -12,9 +12,9 @@
     .recipe-image-zoom { grid-column: 2; grid-row: 1 / span 2; display: block; width: 120px; height: 120px; padding: 0; overflow: hidden; border: 0; border-radius: 10px; background: #e5eadf; cursor: zoom-in; }
     .recipe-detail-image { display: block; width: 100%; height: 100%; aspect-ratio: 1; object-fit: cover; }
     .recipe-image-zoom:focus-visible { outline: 3px solid #7d9a7e; outline-offset: 3px; }
-    .recipe-detail-ingredients ul, .recipe-detail-preparation ul, .recipe-extra-section ul { display: grid; gap: 7px; margin: 0; padding-left: 19px; color: #505c51; font-size: 12px; line-height: 1.6; }
+    .recipe-detail-ingredients ul, .recipe-detail-preparation ul, .recipe-extra-section ul { display: grid; gap: 7px; margin: 0; padding-left: 19px; color: #505c51; font-size: 12px; line-height: 1.7; }
     .recipe-detail-preparation { margin-top: 20px; }
-    .recipe-detail-preparation h3 { margin: 0 0 10px; color: #344c3b; font-size: 14px; }
+    .recipe-detail-preparation h3 { margin: 0 0 10px; color:  #344c3b; font-size: 14px; }
     .recipe-extra-section { margin-top: 18px; padding: 15px 17px; border-radius: 12px; background: #f0f3eb; }
     .recipe-extra-section h3 { margin: 0 0 8px; color: #344c3b; font-size: 14px; }
     .recipe-extra-section p { margin: 0; color: #505c51; font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
@@ -128,28 +128,40 @@
     if (!dialog?.open || !content) return;
 
     const title = content.querySelector("h2");
-    if (!title || dialog.dataset.formattedRecipe === title.textContent) return;
+    if (!title) return;
+
     const recipeName = title.textContent;
+    if (dialog.dataset.formattedRecipe === recipeName) return;
+
     const recipe = (window.RECETAS || []).find((item) => item.name === recipeName);
     if (!recipe) return;
 
+    // El contenido que genera app.js puede haber sido sobrescrito por otra extensión
+    // o por una reapertura rápida. Restaurar las secciones desde los datos de la receta
+    // garantiza que todos los datos aparecen siempre, también al volver a abrirla.
     const tagline = dialog.querySelector(".recipe-dialog-header .eyebrow");
     if (tagline) tagline.textContent = "Chulapa & Chuleta";
-    const description = content.querySelector(".recipe-dialog-description");
-    const ingredientsHeading = [...content.querySelectorAll("h3")].find((heading) => heading.textContent === "Ingredientes");
-    const ingredients = content.querySelector(".recipe-ingredient-list");
-    const instructionsHeading = [...content.querySelectorAll("h3")].find((heading) => heading.textContent === "Preparación");
-    const instructions = content.querySelector(".recipe-instructions");
-    const card = [...document.querySelectorAll(".recipe-card")]
-      .find((item) => item.querySelector("h3")?.textContent === recipeName);
-    const cardImage = card?.querySelector(".recipe-card-image");
 
     const layout = document.createElement("div");
     layout.className = "recipe-detail-layout";
+
     const ingredientsPanel = document.createElement("section");
     ingredientsPanel.className = "recipe-detail-ingredients";
-    if (ingredientsHeading) ingredientsPanel.append(ingredientsHeading);
-    if (ingredients) ingredientsPanel.append(ingredients);
+    const ingredientsHeading = document.createElement("h3");
+    ingredientsHeading.textContent = "Ingredientes";
+    ingredientsPanel.append(ingredientsHeading);
+
+    const ingredients = document.createElement("ul");
+    ingredients.className = "recipe-ingredient-list";
+    (Array.isArray(recipe.ingredients) ? recipe.ingredients : []).forEach((ingredient) => {
+      const item = document.createElement("li");
+      item.textContent = ingredient;
+      ingredients.append(item);
+    });
+
+    const card = [...document.querySelectorAll(".recipe-card")]
+      .find((item) => item.querySelector("h3")?.textContent === recipeName);
+    const cardImage = card?.querySelector(".recipe-card-image");
 
     const imageButton = document.createElement("button");
     imageButton.className = "recipe-image-zoom";
@@ -170,16 +182,19 @@
       imageDialog.showModal();
       imageDialog.querySelector(".recipe-image-dialog-close").focus();
     });
-    ingredientsPanel.append(imageButton);
+
+    ingredientsPanel.append(ingredients, imageButton);
     layout.append(ingredientsPanel);
 
     const preparation = document.createElement("section");
     preparation.className = "recipe-detail-preparation";
-    if (instructionsHeading) preparation.append(instructionsHeading);
-    const steps = preparationSteps(recipe.instructions, instructions?.textContent || "Consulta la receta para conocer la preparación.");
+    const instructionsHeading = document.createElement("h3");
+    instructionsHeading.textContent = "Preparación";
+    preparation.append(instructionsHeading);
+
     const stepList = document.createElement("ul");
     stepList.className = "recipe-instructions";
-    steps.forEach((step) => {
+    preparationSteps(recipe.instructions, "Consulta la receta para conocer la preparación.").forEach((step) => {
       const item = document.createElement("li");
       item.textContent = step;
       stepList.append(item);
@@ -193,19 +208,37 @@
     const dateSection = addExtraSection(metadata, "Fecha", recipe.fecha);
     dateSection.classList.add("recipe-metadata-item");
 
+    const description = document.createElement("p");
+    description.className = "recipe-dialog-description";
+    description.textContent = recipe.description || "";
+
     content.replaceChildren(title);
-    if (description) content.append(description);
+    if (description.textContent) content.append(description);
     content.append(layout, preparation);
     addExtraSection(content, "Tips", recipe.tips);
     content.append(metadata);
+
     dialog.dataset.formattedRecipe = recipeName;
   }
 
   const observer = new MutationObserver(updateRecipeDialog);
   observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
-  document.addEventListener("DOMContentLoaded", () => {
-    document.querySelector("#recipe-details-dialog")?.addEventListener("close", (event) => {
-      delete event.currentTarget.dataset.formattedRecipe;
+
+  function setupCloseReset() {
+    const dialog = document.querySelector("#recipe-details-dialog");
+    if (!dialog) return;
+    dialog.addEventListener("close", () => {
+      delete dialog.dataset.formattedRecipe;
+      const content = dialog.querySelector("#recipe-dialog-content");
+      if (content) content.replaceChildren();
     });
-  });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", setupCloseReset, { once: true });
+  } else {
+    setupCloseReset();
+  }
+
+  updateRecipeDialog();
 })();
