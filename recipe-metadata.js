@@ -16,8 +16,8 @@
   }
 
   function recipeBadges(recipe) {
-    // El tipo (p. ej. "Salado") se muestra como texto aparte, no como una burbuja.
     const items = [
+      ...valuesOf(recipe.tipo || recipe.category),
       ...valuesOf(recipe.region),
       ...valuesOf(recipe.duracion || recipe.tiempoMinutos),
       ...valuesOf(recipe.etiquetas),
@@ -25,7 +25,7 @@
     ];
     const container = document.createElement("div");
     container.className = "recipe-metadata-badges";
-    container.setAttribute("aria-label", "Región, tiempo, etiquetas y materias primas");
+    container.setAttribute("aria-label", "Tipo, región, tiempo, etiquetas y materias primas");
     items.forEach((value) => {
       const badge = document.createElement("span");
       badge.className = "recipe-metadata-badge";
@@ -41,6 +41,10 @@
       const prompt = card.querySelector(".recipe-card-prompt");
       const recipe = (window.RECETAS || []).find((item) => item.name === title?.textContent);
       if (!title || !prompt || !recipe) return;
+
+      // El tipo ya aparece como burbuja, así que dejamos aquí únicamente el número de ingredientes.
+      const details = card.querySelector(".recipe-details");
+      if (details) details.textContent = `${(recipe.ingredients || []).length} ingredientes`;
 
       // Las etiquetas ya están en el conjunto de metadatos; quita la fila antigua para evitar duplicados.
       card.querySelectorAll(".recipe-card-tags").forEach((tags) => tags.remove());
