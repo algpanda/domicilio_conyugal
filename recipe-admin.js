@@ -26,7 +26,7 @@ function addStyles() {
     .recipe-admin-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 18px; }
     .recipe-admin-field { display: grid; gap: 6px; color: #536354; font-size: 12px; font-weight: 600; }
     .recipe-admin-field.full { grid-column: 1 / -1; }
-    .recipe-admin-field input, .recipe-admin-field textarea, .recipe-admin-field select { width: 100%; min-height: 42px; padding: 10px 12px; color: #263d32; border: 1px solid #dedfd5; border-radius: 9px; background: #fffefa; font: inherit; font-weight: 400; }
+    .recipe-admin-field input, .recipe-admin-field textarea, .recipe-admin-field select { width: 100%; min-height: 42px; padding: 10px 12px; color: #263d32; border: 1px solid #dedfd5; border-radius: 9px; background: #fffefa; font: inherit; font-weight: 400; box-sizing: border-box; }
     .recipe-admin-field textarea { min-height: 92px; resize: vertical; }
     .recipe-admin-field input:focus, .recipe-admin-field textarea:focus, .recipe-admin-field select:focus { outline: 2px solid #7d9a7e; outline-offset: 1px; }
     .recipe-admin-help, .recipe-admin-status { grid-column: 1 / -1; margin: 0; color: #7b827a; font-size: 12px; line-height: 1.6; }
@@ -38,6 +38,8 @@ function addStyles() {
     .recipe-edit-dialog-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
     .recipe-edit-dialog-header h2 { margin: 0; color: #344c3b; font-size: 20px; }
     .recipe-edit-close { border: 0; background: transparent; color: #536354; font-size: 26px; cursor: pointer; }
+    .recipe-edit-dialog .recipe-admin-form { margin-top: 0; }
+    .recipe-edit-trigger { margin-top: 18px; }
     @media (max-width: 600px) { .recipe-admin-form { grid-template-columns: 1fr; } .recipe-admin-field.full, .recipe-admin-help, .recipe-admin-status { grid-column: 1; } .recipe-edit-dialog { padding: 18px; } }
   `;
   document.head.append(style);
@@ -80,7 +82,9 @@ function createField([name, label, type, required = false]) {
 function createRecipeForm({ mode, onSubmit }) {
   const form = document.createElement("form");
   form.className = "recipe-admin-form";
-  form.hidden = mode === "edit";
+  if (mode === "edit") form.hidden = false;
+  else form.hidden = true;
+
   fields.forEach((field) => form.append(createField(field)));
 
   const help = document.createElement("p");
@@ -123,9 +127,7 @@ function readRecipe(form) {
 function setFormValues(form, recipe) {
   fields.forEach(([name, , type]) => {
     const input = form.elements.namedItem(name);
-    const value = name === "tiempoMinutos"
-      ? recipe.tiempoMinutos || recipe.duracion || ""
-      : recipe[name];
+    const value = name === "tiempoMinutos" ? recipe.tiempoMinutos || recipe.duracion || "" : recipe[name];
     if (type === "list") input.value = Array.isArray(value) ? value.join("\n") : value ? String(value) : "";
     else input.value = value === null || value === undefined ? "" : String(value);
   });
@@ -189,13 +191,16 @@ function setupRecipeEditor() {
   document.addEventListener("recipe:edit", (event) => {
     const recipe = (window.RECETAS || []).find((item) => item.id === event.detail?.recipeId);
     if (!recipe) return;
+
     activeRecipe = recipe;
+    form.hidden = false;
     setFormValues(form, recipe);
     const status = form.querySelector(".recipe-admin-status");
     setStatus(status, "", `Editando «${recipe.name}». Los cambios se guardarán en Firestore.`);
 
     const detailsDialog = document.querySelector("#recipe-details-dialog");
     if (detailsDialog?.open) detailsDialog.close();
+
     window.requestAnimationFrame(() => {
       if (!dialog.open) dialog.showModal();
       form.querySelector("input")?.focus();
@@ -206,7 +211,6 @@ function setupRecipeEditor() {
 function setupRecipeAdmin() {
   const dashboard = document.querySelector("#inicio");
   if (!dashboard || !window.FIREBASE_DB) return;
-
   addStyles();
   setupRecipeEditor();
 
