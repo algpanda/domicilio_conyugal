@@ -203,7 +203,7 @@ function renderRecipe(recipe, container, onSelect) {
   }
   const title = document.createElement("h3"); title.textContent = recipe.name;
   const description = document.createElement("p"); description.textContent = recipe.description || "";
-  const details = document.createElement("div"); details.className = "recipe-details"; details.textContent = `${(recipe.ingredients || []).length} ingredientes · ${typeLabel(recipe)}`;
+  //const details = document.createElement("div"); details.className = "recipe-details"; details.textContent = `${(recipe.ingredients || []).length} ingredientes · ${typeLabel(recipe)}`;
   const tags = document.createElement("div"); tags.className = "recipe-card-tags";
   getRecipeTags(recipe).forEach((tag) => { const badge = document.createElement("span"); badge.className = "recipe-tag-badge"; badge.textContent = tag; tags.append(badge); });
   const prompt = document.createElement("span"); prompt.className = "recipe-card-prompt"; prompt.textContent = "Ver ingredientes y preparación →";
