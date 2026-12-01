@@ -26,7 +26,11 @@
   };
   const fillCheckboxes = (container, name, values, prefix, className = "recipe-multi-option") => {
     if (!container) return;
-    container.replaceChildren();
+
+    // Mantén el <details> creado por app.js para que las opciones sigan dentro
+    // del desplegable. Sustituir el contenido del contenedor exterior lo borraba.
+    const list = container.querySelector(".recipe-multi-options") || container;
+    list.replaceChildren();
     values.forEach((value, index) => {
       const label = document.createElement("label");
       label.className = className;
@@ -38,7 +42,7 @@
       const text = document.createElement("span");
       text.textContent = value;
       label.append(checkbox, text);
-      container.append(label);
+      list.append(label);
     });
   };
 
