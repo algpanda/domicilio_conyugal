@@ -16,8 +16,8 @@
   }
 
   function recipeBadges(recipe) {
+    // El tipo (p. ej. "Salado") se muestra como texto aparte, no como una burbuja.
     const items = [
-      ...valuesOf(recipe.tipo || recipe.category),
       ...valuesOf(recipe.region),
       ...valuesOf(recipe.duracion || recipe.tiempoMinutos),
       ...valuesOf(recipe.etiquetas),
@@ -25,7 +25,7 @@
     ];
     const container = document.createElement("div");
     container.className = "recipe-metadata-badges";
-    container.setAttribute("aria-label", "Tipo, región, tiempo, etiquetas y materias primas");
+    container.setAttribute("aria-label", "Región, tiempo, etiquetas y materias primas");
     items.forEach((value) => {
       const badge = document.createElement("span");
       badge.className = "recipe-metadata-badge";
