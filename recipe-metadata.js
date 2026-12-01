@@ -42,20 +42,12 @@
       const recipe = (window.RECETAS || []).find((item) => item.name === title?.textContent);
       if (!title || !prompt || !recipe) return;
 
-      // El tipo ya aparece como burbuja, así que dejamos aquí únicamente el número de ingredientes.
-      const details = card.querySelector(".recipe-details");
-      const ingredientCount = `${(recipe.ingredients || []).length} ingredientes`;
-      // Evita recrear el nodo de texto y disparar continuamente el MutationObserver.
-      if (details && details.textContent !== ingredientCount) details.textContent = ingredientCount;
-
-      // Las etiquetas ya están en el conjunto de metadatos; quita la fila antigua para evitar duplicados.
       card.querySelectorAll(".recipe-card-tags").forEach((tags) => tags.remove());
       const badgeContainers = [...card.querySelectorAll(".recipe-metadata-badges")];
       const badges = badgeContainers.shift() || recipeBadges(recipe);
       badgeContainers.forEach((duplicate) => duplicate.remove());
       badges.classList.add("recipe-card-metadata");
 
-      // No mover el nodo si ya está en su sitio: el MutationObserver observa el DOM completo.
       if (badges.parentNode !== prompt.parentNode || badges.nextElementSibling !== prompt) {
         prompt.parentNode.insertBefore(badges, prompt);
       }
@@ -70,20 +62,9 @@
     if (recipe) title.before(recipeBadges(recipe));
   }
 
-  function reorderModeButtons() {
-    const actions = document.querySelector("#recipe-form .recipe-actions");
-    if (!actions) return;
-    const buttons = [...actions.querySelectorAll("button")];
-    const listButton = buttons.find((button) => button.textContent.trim() === "Ver listado");
-    const randomButton = buttons.find((button) => button.textContent.trim() === "Elegir una al azar");
-    if (listButton && randomButton && listButton.compareDocumentPosition(randomButton) & Node.DOCUMENT_POSITION_FOLLOWING) return;
-    if (listButton && randomButton) actions.insertBefore(listButton, randomButton);
-  }
-
   function update() {
     addCardBadges();
     addDialogBadges();
-    reorderModeButtons();
   }
 
   const observer = new MutationObserver(update);
