@@ -1,4 +1,4 @@
-const CACHE_NAME = 'chulapa-chuleta-v1';
+const CACHE_NAME = 'chulapa-chuleta-v2';
 
 self.addEventListener('install', () => self.skipWaiting());
 
