@@ -32,6 +32,7 @@ async function start() {
   await import("./recipe-metadata.js");
   await import("./recipe-admin.js");
   await import("./recipe-dynamic-filters.js");
+  await import("./recipe-filter-dropdowns.js");
 }
 
 start().catch((error) => {
